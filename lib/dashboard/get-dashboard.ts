@@ -68,8 +68,12 @@ function describeIssue(source: string, error: unknown): SourceIssue {
  */
 async function buildGoogleCalendarService(configuration: ReturnType<typeof getServiceConfiguration>): Promise<GoogleCalendarService> {
   const credentials = await readServiceCredentials();
-  const calendarId = credentials.googleCalendarId ?? configuration.googleCalendar.calendarId;
-  if (credentials.googleRefreshToken) return new GoogleCalendarApiService((options) => getGoogleAccessToken(options), calendarId);
+  // A calendar id saved in Admin › Credentials overrides the environment, and
+  // accepts the same comma-separated list, so extra calendars can be added
+  // without a redeploy.
+  const storedIds = (credentials.googleCalendarId ?? "").split(/[\n,]/).map((id) => id.trim()).filter(Boolean);
+  const calendarIds = storedIds.length > 0 ? storedIds : configuration.googleCalendar.calendarIds;
+  if (credentials.googleRefreshToken) return new GoogleCalendarApiService((options) => getGoogleAccessToken(options), calendarIds);
   if (configuration.googleCalendar.accessToken) {
     const token = configuration.googleCalendar.accessToken;
     // This token cannot be re-minted, so the 401 retry has nothing to fall back
@@ -77,7 +81,7 @@ async function buildGoogleCalendarService(configuration: ReturnType<typeof getSe
     // someone pastes a new one. Say so plainly — from the display alone this is
     // indistinguishable from the self-healing OAuth path.
     console.warn("[google-calendar] using GOOGLE_CALENDAR_ACCESS_TOKEN, which expires in ~1hr and is never refreshed. Connect the account in /admin/credentials for access that renews itself.");
-    return new GoogleCalendarApiService(async () => token, calendarId);
+    return new GoogleCalendarApiService(async () => token, calendarIds);
   }
   return isProduction ? new NotConnectedCalendarService() : new MockGoogleCalendarService();
 }
@@ -132,7 +136,7 @@ export const buildDashboardServices = async (): Promise<DashboardServices> => {
 // Kept for anything still constructing services synchronously (e.g. ad hoc scripts);
 // the real dashboard route always awaits buildDashboardServices() instead so the
 // OAuth-backed calendar is available.
-export const mockDashboardServices = (): DashboardServices => { const configuration = getServiceConfiguration(); return { weather: new OpenMeteoApiService(configuration.weather.location, configuration.weather.latitude, configuration.weather.longitude), googleCalendar: configuration.googleCalendar.accessToken ? new GoogleCalendarApiService(async () => configuration.googleCalendar.accessToken ?? null, configuration.googleCalendar.calendarId) : new MockGoogleCalendarService(), appleCalendar: new MockAppleCalendarService(), icalCalendar: configuration.icalCalendar.feedUrls.length > 0 ? new IcalCalendarApiService(configuration.icalCalendar.feedUrls) : new EmptyCalendarService(), spotify: configuration.spotify.accessToken ? new SpotifyApiService(async () => configuration.spotify.accessToken ?? null) : new MockSpotifyService(), tasks: new MockTasksRemindersService(), codexUsage: new MockCodexUsageService(), claudeCodeUsage: new MockClaudeCodeUsageService(), opencodeUsage: new MockOpencodeUsageService(), coolify: configuration.coolify.url ? new CoolifyApiService(configuration.coolify.url, configuration.coolify.token) : new MockCoolifyService() }; };
+export const mockDashboardServices = (): DashboardServices => { const configuration = getServiceConfiguration(); return { weather: new OpenMeteoApiService(configuration.weather.location, configuration.weather.latitude, configuration.weather.longitude), googleCalendar: configuration.googleCalendar.accessToken ? new GoogleCalendarApiService(async () => configuration.googleCalendar.accessToken ?? null, configuration.googleCalendar.calendarIds) : new MockGoogleCalendarService(), appleCalendar: new MockAppleCalendarService(), icalCalendar: configuration.icalCalendar.feedUrls.length > 0 ? new IcalCalendarApiService(configuration.icalCalendar.feedUrls) : new EmptyCalendarService(), spotify: configuration.spotify.accessToken ? new SpotifyApiService(async () => configuration.spotify.accessToken ?? null) : new MockSpotifyService(), tasks: new MockTasksRemindersService(), codexUsage: new MockCodexUsageService(), claudeCodeUsage: new MockClaudeCodeUsageService(), opencodeUsage: new MockOpencodeUsageService(), coolify: configuration.coolify.url ? new CoolifyApiService(configuration.coolify.url, configuration.coolify.token) : new MockCoolifyService() }; };
 
 export async function getDashboard(services?: DashboardServices): Promise<DashboardData> {
   const resolvedServices = services ?? (await buildDashboardServices());

@@ -14,24 +14,68 @@ const REQUEST_TIMEOUT_MS = 6000;
 const REQUEST_BUDGET_MS = 9000;
 
 /**
+ * A calendar shared with only "free/busy" permission still lists its events,
+ * but Google strips the summary, so there is no title to show. The slot itself
+ * is the useful part — when the next meeting is, and how long it runs — so it
+ * is labelled rather than left blank or called "Untitled event", which reads
+ * like a fault in the dashboard rather than a deliberate privacy boundary.
+ */
+const BUSY_TITLE = "Busy";
+
+/**
  * Token acquisition lives in google-oauth.ts, not here: `getAccessToken` is called
  * fresh on every request rather than holding a single token, since access tokens
  * expire in about an hour and the caller (get-dashboard.ts) may run this minutes
  * or hours apart. Returning null from the provider (OAuth not configured yet)
  * is treated the same as any other failure — the caller falls back to the mock.
+ *
+ * Several calendar ids can be supplied and their events are merged into one
+ * timeline — a work calendar shared across accounts alongside a personal one,
+ * for instance. Each is fetched independently: a calendar the account has lost
+ * access to drops out of the merge instead of blanking the whole display, which
+ * matters most for exactly the shared calendars that are likeliest to break.
  */
 export class GoogleCalendarApiService implements GoogleCalendarService {
-  constructor(private readonly getAccessToken: (options?: { forceRefresh?: boolean }) => Promise<string | null>, private readonly calendarId = "primary") {}
+  private readonly calendarIds: string[];
+
+  constructor(
+    private readonly getAccessToken: (options?: { forceRefresh?: boolean }) => Promise<string | null>,
+    calendarIds: string | string[] = "primary",
+  ) {
+    const requested = (Array.isArray(calendarIds) ? calendarIds : [calendarIds]).map((id) => id.trim()).filter(Boolean);
+    // Collapse duplicates so the same calendar named twice is not fetched twice.
+    this.calendarIds = requested.length > 0 ? [...new Set(requested)] : ["primary"];
+  }
 
   async getTodayCalendar(): Promise<TodayCalendar> {
     const accessToken = await this.getAccessToken();
     if (!accessToken) throw new Error("Google Calendar is not connected");
+
     const start = new Date(); start.setHours(0, 0, 0, 0);
     // Load the upcoming week so the dashboard can show the next meeting even
     // when there is nothing scheduled today.
     const end = new Date(start); end.setDate(end.getDate() + 7);
-    const params = new URLSearchParams({ calendarId: this.calendarId, timeMin: start.toISOString(), timeMax: end.toISOString(), singleEvents: "true", orderBy: "startTime", maxResults: "50" });
-    const request = (token: string) => fetchWithRetry(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(this.calendarId)}/events?${params}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" }, { label: "google-calendar", timeoutMs: REQUEST_TIMEOUT_MS, budgetMs: REQUEST_BUDGET_MS });
+
+    const results = await Promise.allSettled(this.calendarIds.map((calendarId) => this.loadCalendar(calendarId, accessToken, start, end)));
+    const failures = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
+    // Only a total failure is worth surfacing: if one calendar of several is
+    // unreachable the display is still broadly right, and an error banner over
+    // a mostly-correct schedule is less useful than the schedule.
+    if (failures.length === this.calendarIds.length) throw failures[0].reason instanceof Error ? failures[0].reason : new Error(String(failures[0].reason));
+    for (const failure of failures) console.error("[google-calendar] calendar failed:", failure.reason);
+
+    const events = results.flatMap((result) => (result.status === "fulfilled" ? result.value : []));
+    // The same invite can land on two of the merged calendars; Google gives it
+    // the same event id in both, so one copy per id and start time survives.
+    const deduped = [...new Map(events.map((event) => [`${event.id}|${event.startAt}`, event])).values()];
+    deduped.sort((a, b) => a.startAt.localeCompare(b.startAt));
+
+    return { date: start.toISOString().slice(0, 10), events: deduped };
+  }
+
+  private async loadCalendar(calendarId: string, accessToken: string, start: Date, end: Date): Promise<CalendarEvent[]> {
+    const params = new URLSearchParams({ calendarId, timeMin: start.toISOString(), timeMax: end.toISOString(), singleEvents: "true", orderBy: "startTime", maxResults: "50" });
+    const request = (token: string) => fetchWithRetry(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events?${params}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" }, { label: "google-calendar", timeoutMs: REQUEST_TIMEOUT_MS, budgetMs: REQUEST_BUDGET_MS });
 
     let response = await request(accessToken);
     // A 401 means the token is dead regardless of what its cached expiry says.
@@ -42,15 +86,15 @@ export class GoogleCalendarApiService implements GoogleCalendarService {
       if (!refreshed) throw new Error("Google Calendar is not connected");
       response = await request(refreshed);
     }
-    if (!response.ok) throw new Error(`Google Calendar request failed (${response.status})`);
+    if (!response.ok) throw new Error(`Google Calendar request failed for ${calendarId} (${response.status})`);
+
     const payload = await response.json() as GoogleCalendarResponse;
-    const events: CalendarEvent[] = (payload.items ?? []).flatMap((event) => {
+    return (payload.items ?? []).flatMap((event) => {
       // Google signals an all-day event by sending `date` instead of `dateTime`.
       const allDay = !event.start?.dateTime && Boolean(event.start?.date);
       const startAt = event.start?.dateTime ?? (event.start?.date ? `${event.start.date}T00:00:00.000Z` : null);
       const endAt = event.end?.dateTime ?? (event.end?.date ? `${event.end.date}T23:59:59.000Z` : null);
-      return startAt && endAt ? [{ id: event.id ?? crypto.randomUUID(), title: event.summary ?? "Untitled event", startAt, endAt, location: event.location ?? null, allDay }] : [];
+      return startAt && endAt ? [{ id: event.id ?? crypto.randomUUID(), title: event.summary ?? BUSY_TITLE, startAt, endAt, location: event.location ?? null, allDay }] : [];
     });
-    return { date: start.toISOString().slice(0, 10), events };
   }
 }

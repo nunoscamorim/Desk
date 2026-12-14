@@ -2,7 +2,7 @@ import { opencodeStoreAvailable } from "./opencode-usage";
 
 export type ServiceConfiguration = {
   weather: { location: string; latitude: number; longitude: number };
-  googleCalendar: { accessToken?: string; calendarId: string };
+  googleCalendar: { accessToken?: string; calendarIds: string[] };
   icalCalendar: { feedUrls: string[] };
   googleTasks: { lists: string[] };
   spotify: { accessToken?: string };
@@ -16,6 +16,7 @@ export function getServiceConfiguration(): ServiceConfiguration {
   // "*" selects every task list, for hosts whose environment editor will not
   // accept an empty value — leaving the variable unset means the same thing.
   const taskLists = commaSeparated(process.env.GOOGLE_TASKS_LISTS);
+  const calendarIds = commaSeparated(process.env.GOOGLE_CALENDAR_ID);
 
   return {
     weather: {
@@ -23,7 +24,10 @@ export function getServiceConfiguration(): ServiceConfiguration {
       latitude: Number(process.env.WEATHER_LATITUDE ?? 41.2077),
       longitude: Number(process.env.WEATHER_LONGITUDE ?? -8.6224),
     },
-    googleCalendar: { accessToken: process.env.GOOGLE_CALENDAR_ACCESS_TOKEN, calendarId: process.env.GOOGLE_CALENDAR_ID ?? "primary" },
+    // Comma or newline separated, so a shared work calendar can sit alongside
+    // the personal one on a single display. Unset means the account's own
+    // primary calendar, which is what a single-calendar setup expects.
+    googleCalendar: { accessToken: process.env.GOOGLE_CALENDAR_ACCESS_TOKEN, calendarIds: calendarIds.length > 0 ? calendarIds : ["primary"] },
     // Comma or newline separated so several published calendars — work and
     // personal, from any provider — can be merged onto one display.
     icalCalendar: { feedUrls: commaSeparated(process.env.CALENDAR_ICS_URLS) },
@@ -39,7 +43,7 @@ export function getServiceConfigurationStatus() {
   const configuration = getServiceConfiguration();
   return {
     weather: { configured: true, location: configuration.weather.location },
-    googleCalendar: { configured: Boolean(configuration.googleCalendar.accessToken), calendarId: configuration.googleCalendar.calendarId },
+    googleCalendar: { configured: Boolean(configuration.googleCalendar.accessToken), calendarIds: configuration.googleCalendar.calendarIds },
     icalCalendar: { configured: configuration.icalCalendar.feedUrls.length > 0, feedCount: configuration.icalCalendar.feedUrls.length },
     appleCalendar: { configured: false },
     spotify: { configured: Boolean(configuration.spotify.accessToken) },
