@@ -18,6 +18,7 @@ Open `/admin` to arrange the layout and `/preview` for the clean display view.
 1. Open the deployed URL in Safari, then Share › **Add to Home Screen**. Launched from that icon the dashboard runs full screen with no browser chrome.
 2. Settings › Accessibility › **Guided Access**, switch it on and set a passcode. With Desk open, triple-click the top button to lock the iPad to it.
 3. Settings › Display & Brightness › **Auto-Lock** › Never. Desk also holds a screen Wake Lock, but iOS only grants one after the first touch, so Auto-Lock is the reliable backstop.
+4. **Sign the display in once.** In the home-screen app (not Safari: the two keep separate cookies), open the settings screen (gear icon), tap **Sign in** next to *This screen*, enter the admin password, then **Back to dashboard**. TV, music controls, ticking off tasks and habits, and saving display settings all need this. The sign-in lasts a year; changing `ADMIN_PASSWORD` signs every screen out.
 
 The **More** screen reports whether it is running full screen and whether the wake lock was actually granted. Night-mode dimming there is applied to the page rather than the iPad backlight, which the web has no access to; touching the screen restores full brightness for a minute.
 
@@ -36,9 +37,15 @@ AUTH_SECRET=
 
 Add provider variables from `.env.example` only when those integrations are configured. Set the health check path to `/api/config/services`.
 
+Admin sessions are signed with a key derived from `ADMIN_PASSWORD` and `AUTH_SECRET`, so a session cookie cannot be made up by hand, and changing either one signs every browser and display out. Failed logins are throttled to 10 per address per 15 minutes.
+
 ## Real service configuration
 
-The dashboard uses mocks when credentials are absent. Add these server-only variables to enable the available adapters:
+In local development the dashboard uses mocks when credentials are absent, so every widget has something to lay out. A production build never does: an unconnected calendar or task source says so on the display ("Calendar disconnected", "Google Tasks isn't connected…"), Spotify shows nothing playing, and AI usage rows read "Not connected". A mock there looked exactly like real data, so a lost connection passed for a normal day.
+
+Codex and Claude Code usage have no real reader yet, so in production they always read "Not connected". Opencode usage is read from the opencode store on the machine running the server, so on a Coolify host it reads "Not connected" too.
+
+Add these server-only variables to enable the available adapters:
 
 ```env
 WEATHER_LOCATION=Lisbon
@@ -51,6 +58,8 @@ COOLIFY_TOKEN=
 ```
 
 Never prefix these values with `NEXT_PUBLIC_`.
+
+`COOLIFY_URL` is the address of the Coolify instance itself (the one whose `/api/v1/healthcheck` should be checked), not the dashboard's own address. Leave it unset if you don't want the check.
 
 Weather data comes from Open-Meteo and does not require an API key. Set the display name and coordinates with `WEATHER_LOCATION`, `WEATHER_LATITUDE`, and `WEATHER_LONGITUDE`.
 
@@ -124,6 +133,10 @@ Every integration degrades into plausible-looking data, so a broken service is i
 | `[google-tasks] list failed: …` | One task list errored; the others still merged | Reason is appended to the line |
 | `[ical] feed failed: …` | One .ics feed is unreachable or malformed; the others still merged | Re-check that feed URL |
 | `[dashboard] <service> unavailable, using fallback` | That service timed out or errored | Reason is appended to the line |
+
+Calendar and tasks failures also reach the display itself: the meeting card reads *Calendar disconnected* or *Calendar unavailable*, and the schedule and task cards name the fix in place of "Nothing scheduled" / "All caught up".
+
+**"Sign in to control Spotify" (or tasks, habits, TV).** The display has no admin session: it was never signed in, the session expired after a year, or `ADMIN_PASSWORD`/`AUTH_SECRET` changed. Sign it in again from the settings screen (step 4 of the kiosk setup).
 
 **"The calendar worked for a while, then stopped until a restart."** The access token was rejected before its cached expiry and the dead token kept being replayed. This is fixed — a 401 now forces a fresh token and retries once — but the same shape reappears whenever `/app/data` or `AUTH_SECRET` is lost, because the connection quietly downgrades to the unrefreshable legacy token. Check those two first.
 

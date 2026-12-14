@@ -1,4 +1,4 @@
-import type { CalendarEvent, TodayCalendar } from "@/lib/dashboard/types";
+import type { CalendarEvent, SourceIssue, TodayCalendar } from "@/lib/dashboard/types";
 import { useEffect, useState, type CSSProperties } from "react";
 import { formatTime } from "./utils";
 
@@ -21,7 +21,7 @@ function dayKey(date: string, offset: number) {
   return d.toISOString().slice(0, 10);
 }
 
-export function CalendarWidget({ calendar, settings }: { calendar: TodayCalendar; settings?: { showLocations?: boolean; strictDate?: boolean; dateLabel?: string } }) {
+export function CalendarWidget({ calendar, settings, issue = null }: { calendar: TodayCalendar; settings?: { showLocations?: boolean; strictDate?: boolean; dateLabel?: string }; issue?: SourceIssue | null }) {
   const showLocations = settings?.showLocations ?? true;
   // Ticking rather than reading the clock during render keeps the component
   // deterministic, and means finished events drop out on their own instead of
@@ -53,7 +53,7 @@ export function CalendarWidget({ calendar, settings }: { calendar: TodayCalendar
     heading = "Today";
     label = "Schedule · today";
   }
-  return <article className="card calendar-card"><div className="calendar-heading"><div><span className="card-label">{label}</span><h2 className="card-title">{heading}</h2></div><span className="event-count">{visibleEvents.length}<small>events</small></span></div>{visibleEvents.length ? <ol className="calendar-list" tabIndex={0} aria-label={`${heading} events`}>{visibleEvents.map((event, index) => <CalendarItemWithDayBreak key={event.id} event={event} index={index} showLocations={showLocations} showTomorrow={tomorrowStartsAt === index} />)}</ol> : <div className="empty-state">Nothing scheduled.</div>}</article>;
+  return <article className="card calendar-card"><div className="calendar-heading"><div><span className="card-label">{label}</span><h2 className="card-title">{heading}</h2></div><span className="event-count">{visibleEvents.length}<small>events</small></span></div>{visibleEvents.length ? <ol className="calendar-list" tabIndex={0} aria-label={`${heading} events`}>{visibleEvents.map((event, index) => <CalendarItemWithDayBreak key={event.id} event={event} index={index} showLocations={showLocations} showTomorrow={tomorrowStartsAt === index} />)}</ol> : issue ? <div className="empty-state source-issue" role="status">{issue.message}</div> : <div className="empty-state">Nothing scheduled.</div>}</article>;
 }
 
 function CalendarItemWithDayBreak({ showTomorrow, ...props }: { event: CalendarEvent; showLocations: boolean; index: number; showTomorrow: boolean }) {

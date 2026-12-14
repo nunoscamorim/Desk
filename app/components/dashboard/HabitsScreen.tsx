@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { HabitIcon } from "@/app/components/habits/HabitIcon";
+import { SignInRequiredError } from "@/lib/device/actions";
 import { habitCategoryLabel, habitColor } from "@/lib/habits/categories";
 import { tracksHydration, windowProgress } from "@/lib/habits/schedule";
 import type { HabitOccurrenceView, HabitsToday, HabitStep } from "@/lib/habits/types";
@@ -36,6 +38,7 @@ export function HabitsScreen({ onStartFocus }: { onStartFocus?: (context: HabitF
   const [today, setToday] = useState<HabitsToday | null>(null);
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [needsSignIn, setNeedsSignIn] = useState(false);
   const [confirmingMedication, setConfirmingMedication] = useState<string | null>(null);
   // Half a minute is fine for a bar measured in hours, and it keeps the figure
   // from being stale for the whole 60s between schedule refreshes.
@@ -57,7 +60,10 @@ export function HabitsScreen({ onStartFocus }: { onStartFocus?: (context: HabitF
 
   const act = async (occurrenceId: string, action: "complete" | "skip" | "snooze" | "step", extra?: { minutes?: number; stepId?: string }) => {
     setBusy(`${occurrenceId}:${action}`);
-    try { setToday(await runHabitAction(occurrenceId, action, extra)); } catch { setError(true); } finally { setBusy(null); }
+    setNeedsSignIn(false);
+    // A refused action leaves the schedule itself perfectly readable, so it gets
+    // a prompt above the habits instead of replacing them with "unavailable".
+    try { setToday(await runHabitAction(occurrenceId, action, extra)); } catch (caught) { if (caught instanceof SignInRequiredError) setNeedsSignIn(true); else setError(true); } finally { setBusy(null); }
   };
 
   const completeStep = (occurrence: HabitOccurrenceView, step: HabitStep) => {
@@ -85,6 +91,7 @@ export function HabitsScreen({ onStartFocus }: { onStartFocus?: (context: HabitF
   return <section className="habits-screen">
     <div className="habits-day-head"><div><h2>Today’s habits</h2><p>{today.completedCount} of {today.plannedCount} completed</p></div><strong className="habit-day-count">{today.completedCount}<span>/{today.plannedCount}</span></strong></div>
     <div className="habit-day-progress" aria-label={`${today.completedCount} of ${today.plannedCount} habits completed`}><span style={{ width: `${today.plannedCount ? today.completedCount / today.plannedCount * 100 : 0}%` }} /></div>
+    {needsSignIn && <p className="habit-action-error" role="status">Sign in to update habits from this screen · <Link href="/admin" className="inline-signin">Sign in</Link></p>}
     <div className="habits-day-layout">
       <div className={`habit-now-column${nextHabit ? " has-next" : ""}`}>
         {current ? <article className={`habit-now${current.timing === "overdue" ? " is-overdue" : ""}`} style={{ "--habit-color": habitColor(current.habit.category), "--habit-progress": `${progress ?? 0}%` } as React.CSSProperties}>

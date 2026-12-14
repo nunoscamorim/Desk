@@ -16,10 +16,10 @@ import type { DashboardData } from "@/lib/dashboard/types";
  * instead of being forced into a common one.
  */
 const widgetViews: Record<WidgetType, (data: DashboardData, settings: WidgetSettings) => ReactNode> = {
-  meeting: (data) => <NextMeetingWidget meeting={data.nextMeeting} />,
-  calendar: (data, settings) => <CalendarWidget calendar={data.todaysCalendar} settings={{ showLocations: settings.showLocations !== false }} />,
+  meeting: (data) => <NextMeetingWidget meeting={data.nextMeeting} issue={data.issues?.calendar} />,
+  calendar: (data, settings) => <CalendarWidget calendar={data.todaysCalendar} settings={{ showLocations: settings.showLocations !== false }} issue={data.issues?.calendar} />,
   music: (data) => <SpotifyWidget nowPlaying={data.spotifyNowPlaying} />,
-  tasks: (data) => <TasksWidget tasks={data.tasks} />,
+  tasks: (data) => <TasksWidget tasks={data.tasks} issue={data.issues?.tasks} />,
   habits: () => <HabitsWidget />,
   usage: (data) => <AiUsageWidget codex={data.codexUsage} claudeCode={data.claudeCodeUsage} opencode={data.opencodeUsage} />,
 };

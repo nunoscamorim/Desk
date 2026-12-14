@@ -1,4 +1,4 @@
-import type { DashboardData } from "@/lib/dashboard/types";
+import type { DashboardData, SourceIssue } from "@/lib/dashboard/types";
 import { useEffect, useState } from "react";
 import { formatDuration, formatTime } from "./utils";
 
@@ -9,7 +9,7 @@ import { formatDuration, formatTime } from "./utils";
  */
 const IMMINENT_MS = 5 * 60 * 1000;
 
-export function NextMeetingWidget({ meeting }: { meeting: DashboardData["nextMeeting"] }) {
+export function NextMeetingWidget({ meeting, issue = null }: { meeting: DashboardData["nextMeeting"]; issue?: SourceIssue | null }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(timer); }, []);
   // Counts down in minutes and seconds near the meeting, switching to a compact
@@ -34,5 +34,9 @@ export function NextMeetingWidget({ meeting }: { meeting: DashboardData["nextMee
     <div className="meeting-countdown"><strong>{countdown}</strong><span>{longCountdown ? "hr:min" : "min:sec"}<small>until start</small></span></div>
     <div className="meeting-copy"><h2>{meeting.title}</h2><p>{meeting.location ?? "No location"}</p></div>
     <footer className="meeting-footer"><span className="meeting-rail"><i /></span><span>{meetingDay}</span></footer>
-  </> : <><span className="meeting-kicker">Up next</span><div className="meeting-empty"><strong>Clear runway</strong><span>No upcoming meetings</span></div></>}</article>;
+  </> : issue
+    // "Clear runway" is a claim about the calendar; when the calendar could not
+    // be read, that claim is unfounded, so the card says what is actually wrong.
+    ? <><span className="meeting-kicker">Up next</span><div className="meeting-empty source-issue" role="status"><strong>{issue.kind === "unavailable" ? "Calendar unavailable" : "Calendar disconnected"}</strong><span>{issue.message}</span></div></>
+    : <><span className="meeting-kicker">Up next</span><div className="meeting-empty"><strong>Clear runway</strong><span>No upcoming meetings</span></div></>}</article>;
 }

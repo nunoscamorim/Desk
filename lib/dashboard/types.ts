@@ -74,6 +74,23 @@ export type AiUsage = {
   usedPercent: number;
   period: "daily" | "weekly" | "monthly";
   resetsAt: string;
+  /**
+   * False when no real source is connected and the reading is a zero
+   * placeholder. An optional flag rather than a null reading, so a display
+   * still running the previous build keeps rendering through a deploy.
+   */
+  connected?: boolean;
+};
+
+/**
+ * Why a source could not be read on this refresh. Shown in place of the empty
+ * state, because "nothing scheduled" and "the calendar is broken" otherwise
+ * look exactly the same on the display.
+ */
+export type SourceIssue = {
+  /** reconnect: the grant was refused and needs a fresh connect; not-connected: never set up; unavailable: a failure that may clear on its own. */
+  kind: "reconnect" | "not-connected" | "unavailable";
+  message: string;
 };
 
 export type DashboardData = {
@@ -89,6 +106,7 @@ export type DashboardData = {
   claudeCodeUsage: AiUsage;
   opencodeUsage: AiUsage;
   coolify: { status: "online" | "offline" | "unknown"; version: string | null; checkedAt: string };
+  issues: { calendar: SourceIssue | null; tasks: SourceIssue | null };
 };
 
 export interface DashboardProvider {

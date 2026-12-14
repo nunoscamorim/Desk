@@ -11,7 +11,7 @@ import { ConfirmProvider } from "./ConfirmContext";
 function AdminLogin({ onLogin }: { onLogin: () => void }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
-  const submit = async (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); const response = await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password }) }); if (!response.ok) { setError("That password didn’t work."); return; } onLogin(); };
+  const submit = async (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); const response = await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password }) }); if (response.status === 429) { const { retryAfterSeconds } = await response.json().catch(() => ({})) as { retryAfterSeconds?: number }; setError(`Too many attempts. Try again in ${Math.max(1, Math.ceil((retryAfterSeconds ?? 900) / 60))} min.`); return; } if (!response.ok) { setError("That password didn’t work."); return; } onLogin(); };
   return <main className="admin-shell auth-shell"><form className="admin-login" onSubmit={submit}><span className="brand-mark">D</span><p className="admin-eyebrow">Desk dashboard</p><h1>Admin access</h1><p>Enter the admin password to configure the display.</p><input autoFocus type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Password" aria-label="Admin password" /><button type="submit" className="btn btn-block">Continue</button>{error && <span className="login-error">{error}</span>}</form></main>;
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { defaultDeviceSettings, isNightTime, refreshOptions, resolveBrightness, type DeviceSettings, type NightMode } from "@/lib/device/settings";
 import { useWakeLock } from "@/lib/device/use-wake-lock";
 
@@ -16,7 +17,11 @@ const wakeLockCopy: Record<ReturnType<typeof useWakeLock>, string> = {
 export function DeviceSettingsWidget() {
   const [settings, setSettings] = useState<DeviceSettings>(defaultDeviceSettings);
   const [saved, setSaved] = useState<DeviceSettings | null>(null);
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error" | "signin">("idle");
+  // Whether this screen holds the admin session its controls (TV, playback,
+  // tasks, habits, these settings) need. Null until known, and while the server
+  // has no password set, when there is nothing to sign in to.
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const wakeLock = useWakeLock(settings.keepAwake);
   const standalone = typeof window !== "undefined" && (window.matchMedia("(display-mode: standalone)").matches || ("standalone" in window.navigator && Boolean((window.navigator as Navigator & { standalone?: boolean }).standalone)));
 
@@ -29,6 +34,15 @@ export function DeviceSettingsWidget() {
     return () => controller.abort();
   }, []);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch("/api/auth/session", { signal: controller.signal, cache: "no-store" })
+      .then((response) => response.json() as Promise<{ configured: boolean; authenticated: boolean }>)
+      .then((session) => setSignedIn(session.configured ? session.authenticated : null))
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, []);
+
   const dirty = saved !== null && JSON.stringify(settings) !== JSON.stringify(saved);
   const update = <K extends keyof DeviceSettings>(key: K, value: DeviceSettings[K]) => { setSettings((current) => ({ ...current, [key]: value })); setSaveState("idle"); };
 
@@ -36,6 +50,7 @@ export function DeviceSettingsWidget() {
     setSaveState("saving");
     try {
       const response = await fetch("/api/device", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(settings) });
+      if (response.status === 401) { setSignedIn(false); setSaveState("signin"); return; }
       if (!response.ok) throw new Error("Save failed");
       const state = await response.json() as { settings: DeviceSettings };
       setSettings(state.settings); setSaved(state.settings); setSaveState("saved");
@@ -107,6 +122,8 @@ export function DeviceSettingsWidget() {
     <article className="card device-card">
       <span className="card-label">Kiosk setup</span>
       <div className="device-readout"><span>Home-screen app</span><strong className={`device-state ${standalone ? "online" : ""}`}><i />{standalone ? "Running full screen" : "Running in Safari"}</strong></div>
+      {signedIn !== null && <div className="device-readout"><span>This screen</span>{signedIn ? <strong className="device-state online"><i />Signed in</strong> : <Link href="/admin" className="inline-signin">Not signed in · Sign in</Link>}</div>}
+      {signedIn === false && <p className="device-note signin-note">TV, music controls, ticking off tasks and habits, and saving these settings need this screen signed in once. The sign-in lasts a year.</p>}
       <ol className="kiosk-steps">
         <li>In Safari, tap Share › <strong>Add to Home Screen</strong>, then open Desk from the icon — it launches without browser chrome.</li>
         <li>Settings › Accessibility › <strong>Guided Access</strong>, turn it on and set a passcode.</li>
@@ -116,7 +133,7 @@ export function DeviceSettingsWidget() {
     </article>
 
     <div className="device-actions">
-      <span className={`save-status ${saveState === "error" ? "error" : dirty ? "dirty" : "synced"}`}><span />{saveState === "error" ? "Couldn’t save — try again" : dirty ? "Unsaved changes" : "Saved to display"}</span>
+      <span className={`save-status ${saveState === "error" || saveState === "signin" ? "error" : dirty ? "dirty" : "synced"}`}><span />{saveState === "signin" ? "Sign in to save" : saveState === "error" ? "Couldn’t save — try again" : dirty ? "Unsaved changes" : "Saved to display"}</span>
       <button type="button" className="secondary" onClick={() => { if (saved) { setSettings(saved); setSaveState("idle"); } }} disabled={!dirty || saveState === "saving"}>Revert</button>
       <button type="button" onClick={save} disabled={!dirty || saveState === "saving"}>{saveState === "saving" ? "Saving…" : dirty ? "Save changes" : "Saved"}</button>
     </div>
