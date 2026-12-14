@@ -176,6 +176,8 @@ button { font: inherit; }
 .device-state.online { color: #b8d977; } .device-state.online i { background: var(--lime); box-shadow: 0 0 0 3px color-mix(in srgb, var(--lime) 16%, transparent); }
 .device-label-spaced { margin-top: 9px; }
 .device-note { margin: auto 0 0; color: var(--muted); font-size: 10px; line-height: 1.45; }
+/* Sits under the row it explains, not pushed to the card foot like other notes. */
+.device-note.signin-note { margin: 2px 0 6px; }
 .device-card .toggle { flex: 0 0 auto; cursor: pointer; border: 0; }
 .kiosk-steps { margin: 4px 0 0; padding-left: 16px; color: var(--muted); font-size: 10px; line-height: 1.55; }
 .kiosk-steps li { margin-bottom: 5px; }
@@ -448,8 +450,16 @@ button { font: inherit; }
 .usage-card .meter span { background: var(--lime); }
 .usage-card .meter.disabled { background: color-mix(in srgb, #000 10%, transparent); }
 .usage-card .meter.disabled span { display: none; }
+.usage-row.is-unconnected { grid-template-columns: 72px 1fr; }
+.usage-row.is-unconnected > em { color: var(--muted-2); font-size: var(--w-fs-meta); font-style: normal; text-align: right; }
 .empty-state { margin-top: var(--w-pad); color: var(--muted); font-size: var(--w-fs-body); }
 .next-card .empty-state { color: color-mix(in srgb, var(--card-ink, #11120e) 62%, transparent); }
+/* A source that could not be read: worded as a problem, tinted as one, and kept
+   apart from the muted "nothing here" copy it replaces. */
+.empty-state.source-issue { color: var(--warn); line-height: 1.4; }
+.task-action-error, .habit-action-error { margin: 10px 0 0; color: #ffb19a; font-size: 11px; }
+/* The in-app way to the sign-in screen; the standalone kiosk has no address bar to type /admin into. */
+.inline-signin { color: var(--lime); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; touch-action: manipulation; }
 .state-dashboard { display: grid; place-items: center; }
 .state-card { width: 360px; text-align: center; }
 .state-icon { width: 42px; height: 42px; border: 1px solid #5a4439; color: #ff9b64; border-radius: 50%; display: grid; place-items: center; margin: 0 auto 18px; font-weight: 700; }

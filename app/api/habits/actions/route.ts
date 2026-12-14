@@ -1,9 +1,13 @@
+import { requireAdmin } from "@/lib/auth";
 import { ensureOccurrence, materializeDay } from "@/lib/habits/schedule";
 import { mutateHabitsStore } from "@/lib/habits/store";
 
 type HabitAction = { occurrenceId?: string; action?: "complete" | "skip" | "snooze" | "step"; minutes?: number; stepId?: string };
 
+/** Behind the admin session, like editing habits in /admin: otherwise anyone with the address could tick off or skip the owner's habits. */
 export async function POST(request: Request) {
+  const denied = await requireAdmin();
+  if (denied) return denied;
   const body = await request.json().catch(() => ({})) as HabitAction;
   if (!body.occurrenceId || !body.action) return Response.json({ error: "occurrenceId and action are required" }, { status: 400 });
   const today = await mutateHabitsStore((store) => {

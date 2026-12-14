@@ -2,7 +2,14 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
-import type { Task } from "@/lib/dashboard/types";
+import Link from "next/link";
+import type { SourceIssue, Task } from "@/lib/dashboard/types";
+import { postAction, SignInRequiredError } from "@/lib/device/actions";
+
+/** "All caught up" is only true when the list was actually read. */
+function EmptyTasks({ issue }: { issue: SourceIssue | null }) {
+  return issue ? <div className="empty-state source-issue" role="status">{issue.message}</div> : <div className="empty-state">All caught up.</div>;
+}
 
 const listColors: Record<string, string> = {
   Betano: "#f5a623",
@@ -95,10 +102,10 @@ function useToday() {
   return now;
 }
 
-export function TasksWidget({ tasks }: { tasks: Task[] }) {
+export function TasksWidget({ tasks, issue = null }: { tasks: Task[]; issue?: SourceIssue | null }) {
   const now = useToday();
   const openTasks = tasks.filter((task) => task.status !== "done");
-  return <article className="card tasks-card"><div className="calendar-heading"><div><span className="card-label">Tasks · today</span><h2 className="card-title">Tasks</h2></div><span className="event-count">{openTasks.length}<small>open</small></span></div>{openTasks.length ? <ul className="task-list">{openTasks.slice(0, 3).map((task) => <TaskItem key={task.id} task={task} now={now} />)}</ul> : <div className="empty-state">All caught up.</div>}</article>;
+  return <article className="card tasks-card"><div className="calendar-heading"><div><span className="card-label">Tasks · today</span><h2 className="card-title">Tasks</h2></div><span className="event-count">{openTasks.length}<small>open</small></span></div>{openTasks.length ? <ul className="task-list">{openTasks.slice(0, 3).map((task) => <TaskItem key={task.id} task={task} now={now} />)}</ul> : <EmptyTasks issue={issue} />}</article>;
 }
 
 /**
@@ -107,11 +114,12 @@ export function TasksWidget({ tasks }: { tasks: Task[] }) {
  * rows, so this is where a list that matters occasionally — groceries, someday —
  * can be looked at without it crowding the display the rest of the time.
  */
-export function TasksScreen({ tasks }: { tasks: Task[] }) {
+export function TasksScreen({ tasks, issue = null }: { tasks: Task[]; issue?: SourceIssue | null }) {
   const now = useToday();
   const [selected, setSelected] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [completingId, setCompletingId] = useState<string | null>(null);
+  const [completeError, setCompleteError] = useState<"failed" | "signin" | null>(null);
   // A completed task has to disappear immediately rather than wait on the next
   // dashboard poll, but only the ids cleared here are held locally — the list
   // itself stays derived from props. Mirroring the whole array into state meant
@@ -123,13 +131,16 @@ export function TasksScreen({ tasks }: { tasks: Task[] }) {
   const complete = async (task: Task) => {
     setCompletingId(task.id);
     setCompletedIds((current) => [...current, task.id]);
+    setCompleteError(null);
     try {
-      const response = await fetch("/api/tasks/complete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: task.id, listId: task.listId }) });
+      const response = await postAction("/api/tasks/complete", { id: task.id, listId: task.listId });
       if (!response.ok) throw new Error();
-    } catch {
+    } catch (caught) {
       // The source never actually completed it — put it back rather than
-      // leave the display lying about what's still outstanding.
+      // leave the display lying about what's still outstanding, and say why
+      // the tick did not stick.
       setCompletedIds((current) => current.filter((id) => id !== task.id));
+      setCompleteError(caught instanceof SignInRequiredError ? "signin" : "failed");
     } finally {
       setCompletingId((current) => (current === task.id ? null : current));
     }
@@ -149,7 +160,9 @@ export function TasksScreen({ tasks }: { tasks: Task[] }) {
   return <section className="tasks-screen">
     <article className="card tasks-card tasks-screen-main">
       <div className="calendar-heading"><div><span className="card-label">Tasks</span><h2 className="card-title">{active ?? "All tasks"}</h2></div><span className="event-count">{visible.length}<small>open</small></span></div>
-      {visible.length ? <ul className="task-list task-list-scroll">{visible.map((task) => <TaskItem key={task.id} task={task} now={now} detail={{ expanded: expandedId === task.id, onToggleExpand: () => setExpandedId((current) => (current === task.id ? null : task.id)), completing: completingId === task.id, onComplete: () => void complete(task) }} />)}</ul> : <div className="empty-state">All caught up.</div>}
+      {visible.length ? <ul className="task-list task-list-scroll">{visible.map((task) => <TaskItem key={task.id} task={task} now={now} detail={{ expanded: expandedId === task.id, onToggleExpand: () => setExpandedId((current) => (current === task.id ? null : task.id)), completing: completingId === task.id, onComplete: () => void complete(task) }} />)}</ul> : <EmptyTasks issue={issue} />}
+      {completeError === "failed" && <p className="task-action-error" role="status">Couldn’t complete that task. It’s still open.</p>}
+      {completeError === "signin" && <p className="task-action-error" role="status">Sign in to complete tasks from this screen · <Link href="/admin" className="inline-signin">Sign in</Link></p>}
     </article>
     <aside className="task-filters" aria-label="Filter by list">
       <p className="card-label">Lists</p>

@@ -5,6 +5,7 @@ import { HabitIcon } from "@/app/components/habits/HabitIcon";
 import { habitColor } from "@/lib/habits/categories";
 import { tracksHydration, windowProgress } from "@/lib/habits/schedule";
 import type { HabitOccurrenceView, HabitsToday } from "@/lib/habits/types";
+import { postAction } from "@/lib/device/actions";
 
 async function getToday(): Promise<HabitsToday> {
   const response = await fetch("/api/habits/today", { cache: "no-store" });
@@ -15,7 +16,9 @@ async function getToday(): Promise<HabitsToday> {
 export function formatHabitTime(value: string) { return new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(new Date(value)); }
 
 export async function runHabitAction(occurrenceId: string, action: "complete" | "skip" | "snooze" | "step", extra?: { minutes?: number; stepId?: string }): Promise<HabitsToday> {
-  const response = await fetch("/api/habits/actions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ occurrenceId, action, ...extra }) });
+  // Raises SignInRequiredError on a 401, which callers show as a sign-in prompt
+  // rather than as the habits being unavailable.
+  const response = await postAction("/api/habits/actions", { occurrenceId, action, ...extra });
   if (!response.ok) throw new Error("Could not update habit");
   const today = await response.json() as HabitsToday;
   window.dispatchEvent(new CustomEvent("habits:changed", { detail: today }));

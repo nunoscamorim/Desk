@@ -1,4 +1,6 @@
+import Link from "next/link";
 import type { SpotifyNowPlaying } from "@/lib/dashboard/types";
+import { postAction, SignInRequiredError } from "@/lib/device/actions";
 import { useEffect, useState } from "react";
 import type { KeyboardEvent } from "react";
 import type { CSSProperties } from "react";
@@ -25,20 +27,20 @@ function TransportIcon({ name }: { name: "previous" | "play" | "pause" | "next" 
 
 function SpotifyControls({ isPlaying }: { isPlaying: boolean }) {
   const [pending, setPending] = useState<string | null>(null);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<"failed" | "signin" | null>(null);
   const [shuffle, setShuffle] = useState(false);
   const [repeat, setRepeat] = useState<"off" | "context" | "track">("off");
   const send = async (action: "play" | "pause" | "next" | "previous" | "shuffle" | "repeat", value?: boolean | "context" | "track" | "off") => {
     setPending(action);
-    setError(false);
+    setError(null);
     try {
-      const response = await fetch("/api/spotify/control", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, value }) });
+      const response = await postAction("/api/spotify/control", { action, value });
       if (!response.ok) throw new Error();
       if (action === "shuffle") setShuffle(value === true);
       if (action === "repeat" && (value === "off" || value === "context" || value === "track")) setRepeat(value);
       window.dispatchEvent(new CustomEvent("spotify:refresh"));
-    } catch {
-      setError(true);
+    } catch (caught) {
+      setError(caught instanceof SignInRequiredError ? "signin" : "failed");
     } finally { setPending(null); }
   };
   const busy = pending !== null;
@@ -53,7 +55,8 @@ function SpotifyControls({ isPlaying }: { isPlaying: boolean }) {
       <button type="button" className="spotify-control secondary" aria-label="Next track" disabled={busy} onClick={() => void send("next")}><TransportIcon name="next" /></button>
     </div>
     <button type="button" className={`spotify-control utility repeat-control ${repeat !== "off" ? "active" : ""}`} aria-label={repeatLabel} title={repeat === "track" ? "Looping this track" : repeat === "context" ? "Looping playlist" : "Loop off"} aria-pressed={repeat !== "off"} disabled={busy} onClick={() => void send("repeat", nextRepeat)}><TransportIcon name={repeat === "track" ? "repeatOne" : "repeat"} /><span className="repeat-badge" aria-hidden="true">{repeat === "track" ? "1" : ""}</span></button>
-    {error && <span className="spotify-control-error" role="status">Couldn’t control Spotify</span>}
+    {error === "failed" && <span className="spotify-control-error" role="status">Couldn’t control Spotify</span>}
+    {error === "signin" && <span className="spotify-control-error" role="status">Sign in to control Spotify · <Link href="/admin" className="inline-signin">Sign in</Link></span>}
   </div>;
 }
 

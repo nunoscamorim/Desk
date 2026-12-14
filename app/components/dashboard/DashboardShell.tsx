@@ -15,14 +15,15 @@ import { WidgetRenderer } from "./WidgetRenderer";
 import { defaultCanvas, type CanvasSize, type WidgetConfig } from "@/lib/dashboard/config";
 import { defaultWidgetConfig } from "@/lib/dashboard/widget-registry";
 import type { DashboardData } from "@/lib/dashboard/types";
+import { postAction } from "@/lib/device/actions";
 
 export function DashboardScreenContent({ screen, data, widgets = defaultWidgetConfig, onStartFocus, focusHabit, onFocusComplete }: { screen: DashboardScreen; data: DashboardData; widgets?: WidgetConfig[]; onStartFocus?: (context: HabitFocusContext) => void; focusHabit?: HabitFocusContext | null; onFocusComplete?: () => void }) {
   const calendarDays = [0, 1, 2].map((offset) => { const date = new Date(); date.setDate(date.getDate() + offset); const key = date.toISOString().slice(0, 10); const label = offset === 0 ? "Today" : offset === 1 ? "Tomorrow" : new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" }).format(date); return { key, label, events: data.todaysCalendar.events.filter((event) => event.startAt.slice(0, 10) === key) }; });
   return screen === "home" ? <section className="dashboard-grid">{widgets.map((widget) => <WidgetRenderer key={widget.id} widget={widget} data={data} />)}</section>
-    : screen === "calendar" ? <section className="calendar-days-screen">{calendarDays.map((day) => <CalendarWidget key={day.key} calendar={{ date: day.key, events: day.events }} settings={{ strictDate: true, dateLabel: day.label }} />)}</section>
+    : screen === "calendar" ? <section className="calendar-days-screen">{calendarDays.map((day) => <CalendarWidget key={day.key} calendar={{ date: day.key, events: day.events }} settings={{ strictDate: true, dateLabel: day.label }} issue={data.issues?.calendar} />)}</section>
     : screen === "music" ? <MusicScreen nowPlaying={data.spotifyNowPlaying} playlists={data.spotifyPlaylists} />
     : screen === "tv" ? <TvScreen />
-    : screen === "tasks" ? <TasksScreen tasks={data.tasks} />
+    : screen === "tasks" ? <TasksScreen tasks={data.tasks} issue={data.issues?.tasks} />
     : screen === "habits" ? <HabitsScreen onStartFocus={onStartFocus} />
     : screen === "focus" ? <PomodoroWidget key={focusHabit ? `${focusHabit.occurrenceId}:${focusHabit.stepId}` : "standalone"} linkedHabit={focusHabit} onFocusComplete={onFocusComplete} />
     : <DeviceSettingsWidget />;
@@ -40,7 +41,7 @@ export function DashboardShell({ data, widgets = defaultWidgetConfig, accentColo
   const startHabitFocus = (context: HabitFocusContext) => { setFocusHabit(context); setScreen("focus"); };
   const completeHabitFocus = () => {
     if (!focusHabit) return;
-    void fetch("/api/habits/actions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ occurrenceId: focusHabit.occurrenceId, action: "step", stepId: focusHabit.stepId }) })
+    void postAction("/api/habits/actions", { occurrenceId: focusHabit.occurrenceId, action: "step", stepId: focusHabit.stepId })
       .then((response) => response.ok ? response.json() : Promise.reject())
       .then((today) => window.dispatchEvent(new CustomEvent("habits:changed", { detail: today })))
       .catch(() => undefined);

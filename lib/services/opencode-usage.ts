@@ -35,9 +35,9 @@ const DEFAULT_DB_PATH = path.join(os.homedir(), ".local", "share", "opencode", "
 const shipStudioDbCandidates = (): string[] => {
   const accountsDir = path.join(os.homedir(), ".ship-studio", "accounts");
   try {
-    return readdirSync(accountsDir)
+    return readdirSync(/* turbopackIgnore: true */ accountsDir)
       .map((id) => path.join(accountsDir, id, "data", "opencode", "opencode.db"))
-      .filter((candidate) => existsSync(candidate));
+      .filter((candidate) => existsSync(/* turbopackIgnore: true */ candidate));
   } catch { return []; }
 };
 
@@ -53,11 +53,14 @@ const resolveDbPath = (): string => {
     process.env.XDG_DATA_HOME ? path.join(process.env.XDG_DATA_HOME, "opencode", "opencode.db") : undefined,
     ...shipStudioDbCandidates(),
     DEFAULT_DB_PATH,
-  ].filter((candidate): candidate is string => typeof candidate === "string" && existsSync(candidate));
-  return candidates.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0] ?? DEFAULT_DB_PATH;
+  ].filter((candidate): candidate is string => typeof candidate === "string" && existsSync(/* turbopackIgnore: true */ candidate));
+  return candidates.sort((a, b) => statSync(/* turbopackIgnore: true */ b).mtimeMs - statSync(/* turbopackIgnore: true */ a).mtimeMs)[0] ?? DEFAULT_DB_PATH;
 };
 
-export const opencodeStoreAvailable = (): boolean => existsSync(resolveDbPath());
+// The turbopackIgnore markers on these lookups keep the build from tracing the
+// whole project into the server bundle: the paths are only known at runtime and
+// all point outside the app, so there is nothing here for the tracer to find.
+export const opencodeStoreAvailable = (): boolean => existsSync(/* turbopackIgnore: true */ resolveDbPath());
 
 /**
  * Real usage read straight from the machine's opencode store — the priced cost
@@ -93,7 +96,7 @@ export class OpencodeGoUsageService implements OpencodeUsageService {
 
   private async readCost(): Promise<number> {
     const dbPath = resolveDbPath();
-    if (!existsSync(dbPath)) return 0;
+    if (!existsSync(/* turbopackIgnore: true */ dbPath)) return 0;
     const cutoff = Date.now() - this.days * 86_400_000;
     try {
       const { stdout } = await execFileAsync("sqlite3", [dbPath, `SELECT COALESCE(SUM(cost),0) FROM session WHERE time_created > ${Math.floor(cutoff)};`], { timeout: 8000 });
